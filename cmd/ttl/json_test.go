@@ -603,6 +603,131 @@ func TestJSON_E2E_FullAutomationRoundTrip(t *testing.T) {
 	}
 }
 
+// The link with the password in it (link_with_password) opens the file with
+// no password given; one given on the command line still wins over it.
+func TestJSON_E2E_LinkWithPassword(t *testing.T) {
+	store := make(map[string][]byte)
+	var srvURL string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/limits":
+			writeMockLimits(w)
+		case r.Method == "PUT" && r.URL.Path == "/v1/files":
+			data, _ := io.ReadAll(r.Body)
+			store["blob"] = data
+			w.WriteHeader(201)
+			json.NewEncoder(w).Encode(map[string]any{"link": srvURL + "/aBcDeFgHiJ"})
+		case r.Method == "GET" && r.URL.Path == "/v1/probe/aBcDeFgHiJ":
+			w.Write(store["blob"])
+		case r.Method == "GET" && r.URL.Path == "/aBcDeFgHiJ":
+			w.Write(store["blob"])
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	srvURL = srv.URL
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "linked.txt")
+	payload := "opened by the link alone"
+	os.WriteFile(src, []byte(payload), 0644)
+
+	old := jsonMode
+	jsonMode = true
+	defer func() { jsonMode = old }()
+	origStdout := os.Stdout
+	run := func(f func() error) ([]byte, error) {
+		r, w, _ := os.Pipe()
+		os.Stdout = w
+		err := f()
+		w.Close()
+		os.Stdout = origStdout
+		out, _ := io.ReadAll(r)
+		return out, err
+	}
+
+	out, err := run(func() error { return runSend([]string{"-server", srv.URL, src}) })
+	if err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal(out, &sent); err != nil {
+		t.Fatalf("send JSON: %v\nraw: %s", err, out)
+	}
+	pass, _ := sent["password"].(string)
+	withPass, _ := sent["link_with_password"].(string)
+	if pass == "" || withPass != srv.URL+"/aBcDeFgHiJ#p="+pass {
+		t.Fatalf("link_with_password = %q, password = %q", withPass, pass)
+	}
+	if link, _ := sent["link"].(string); strings.Contains(link, "#") {
+		t.Fatalf("link must stay without the password: %q", link)
+	}
+
+	outDir := filepath.Join(dir, "out")
+	os.Mkdir(outDir, 0755)
+	if _, err := run(func() error { return runGet([]string{"-o", outDir, withPass}) }); err != nil {
+		t.Fatalf("get with the link's password: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(outDir, "linked.txt")); string(got) != payload {
+		t.Fatalf("content mismatch: %q", got)
+	}
+
+	// A wrong password in the link: the one given with -p is used.
+	outDir2 := filepath.Join(dir, "out2")
+	os.Mkdir(outDir2, 0755)
+	if _, err := run(func() error {
+		return runGet([]string{"-p", pass, "-o", outDir2, srv.URL + "/aBcDeFgHiJ#p=wrongpassword"})
+	}); err != nil {
+		t.Fatalf("get with -p over a wrong link password: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(outDir2, "linked.txt")); string(got) != payload {
+		t.Fatalf("content mismatch with -p: %q", got)
+	}
+}
+
+// link_with_password is there only for a password ttl made, and never for
+// a file only its uploader can download.
+func TestJSON_Send_LinkWithPasswordOnlyWhenMade(t *testing.T) {
+	srv := mockUploadServer(t)
+	defer srv.Close()
+	f := tempFile(t, "only.txt", "only when made")
+	old := jsonMode
+	jsonMode = true
+	defer func() { jsonMode = old }()
+	send := func(server string, args ...string) map[string]any {
+		t.Helper()
+		r, w, _ := os.Pipe()
+		origStdout := os.Stdout
+		os.Stdout = w
+		err := runSend(append(args, "-server", server, f))
+		w.Close()
+		os.Stdout = origStdout
+		out, _ := io.ReadAll(r)
+		if err != nil {
+			t.Fatalf("send %v: %v", args, err)
+		}
+		var res map[string]any
+		if err := json.Unmarshal(out, &res); err != nil {
+			t.Fatalf("send %v: %v\nraw: %s", args, err, out)
+		}
+		return res
+	}
+	if res := send(srv.URL, "-p", "givenpass1"); res["link_with_password"] != nil || res["password"] != nil {
+		t.Errorf("a given password: %v / %v", res["link_with_password"], res["password"])
+	}
+	if res := send(srv.URL); res["link_with_password"] != "https://ttl.space/aBcDeFgHiJ#p="+res["password"].(string) {
+		t.Errorf("made password: link_with_password %v", res["link_with_password"])
+	}
+	// Uploader-only takes an Orbit key and an Orbit plan.
+	t.Setenv("TTL_API_KEY", keyPrefix+strings.Repeat("u", 48))
+	t.Setenv("HOME", t.TempDir())
+	orbit, _ := captureUploadHeaders(t, "orbit")
+	if res := send(orbit.URL, "-u"); res["link_with_password"] != nil || res["password"] == nil {
+		t.Errorf("uploader-only: link_with_password %v, password %v", res["link_with_password"], res["password"])
+	}
+}
+
 // =============================================================================
 // JSON mode: compatibility with other flags
 // =============================================================================

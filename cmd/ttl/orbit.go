@@ -414,6 +414,11 @@ func runDelete(args []string) error {
 
 // tokenFromArg accepts a bare token or a link and returns the token.
 func tokenFromArg(s string) (string, error) {
+	// A link's #p= password plays no part here; cut it so an error never
+	// prints it.
+	if i := strings.IndexByte(s, '#'); i >= 0 {
+		s = s[:i]
+	}
 	if isToken(s) {
 		return s, nil
 	}

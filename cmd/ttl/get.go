@@ -68,6 +68,13 @@ func runGet(args []string) error {
 	}
 
 	rawURL := pos[0]
+	// A link from the site carries its password after #p= unless the
+	// uploader took it out. The fragment is never sent anywhere and is cut
+	// off here, so no error message repeats it.
+	linkPass := passwordFromFragment(rawURL)
+	if i := strings.IndexByte(rawURL, '#'); i >= 0 {
+		rawURL = rawURL[:i]
+	}
 	// Allow bare token (10 alphanumeric chars) as shorthand for https://ttl.space/TOKEN
 	if isToken(rawURL) {
 		if err := validateServerURL(serverVal); err != nil {
@@ -80,9 +87,13 @@ func runGet(args []string) error {
 		return err
 	}
 
-	pass, _, err := resolvePassword(passwordVal, passwordStdinVal, passwordFileVal, false)
-	if err != nil {
-		return err
+	// A password given on the command line wins; the link's own comes
+	// before ttl.password and the prompt.
+	pass := linkPass
+	if pass == "" || passwordVal != "" || passwordStdinVal || passwordFileVal != "" {
+		if pass, _, err = resolvePassword(passwordVal, passwordStdinVal, passwordFileVal, false); err != nil {
+			return err
+		}
 	}
 
 	// Sent on probe + download; needed for uploader-only files, harmless
@@ -149,6 +160,11 @@ func runGet(args []string) error {
 		// wrong one.
 		if probeResp.Header.Get("X-Personal") == "1" {
 			return fmt.Errorf("%w\nIf the sender gave you a password of your own for this file, open the link in a browser: ttl get does not open those", err)
+		}
+		// The password came with the link and opens nothing: say so, for
+		// one given with -p, --password-stdin or --password-file to follow.
+		if pass == linkPass {
+			return fmt.Errorf("%w\nThe password in the link does not open this file; give the right one with -p, --password-stdin or --password-file", err)
 		}
 		return err
 	}
@@ -542,6 +558,26 @@ func resolveOutDir(dir string) (string, error) {
 	_ = tmp.Close()
 	_ = os.Remove(tmp.Name())
 	return abs, nil
+}
+
+// passwordFromFragment returns the password a link carries in its fragment
+// (#p=…, percent-encoded as the site's encodeURIComponent writes it), or ""
+// when it carries none. It reads the fragment as the site's download page
+// does: up to the first "&", then decoded.
+func passwordFromFragment(raw string) string {
+	i := strings.IndexByte(raw, '#')
+	if i < 0 || !strings.HasPrefix(raw[i+1:], "p=") {
+		return ""
+	}
+	v := raw[i+3:]
+	if j := strings.IndexByte(v, '&'); j >= 0 {
+		v = v[:j]
+	}
+	p, err := url.PathUnescape(v)
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 func parseURL(raw string) (token, baseURL string, err error) {

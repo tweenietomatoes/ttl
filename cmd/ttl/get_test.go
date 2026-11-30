@@ -88,6 +88,40 @@ func TestParseURL_QueryString(t *testing.T) {
 	}
 }
 
+// The password a site link carries after #p=, read as the download page
+// reads it: up to the first "&", percent-decoded, "+" kept as it is.
+func TestPasswordFromFragment(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=aB3kL9mXq7Rt", "aB3kL9mXq7Rt"},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=%C5%9Fifre%2012%2634%23x", "şifre 12&34#x"},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=a+b%2Bc", "a+b+c"},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=abc&x=1", "abc"},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=", ""},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#p=%zz", ""},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ#section", ""},
+		{"https://ttlspaceusercontent.com/aBcDeFgHiJ", ""},
+		{"aBcDeFgHiJ", ""},
+	} {
+		if got := passwordFromFragment(c.in); got != c.want {
+			t.Errorf("passwordFromFragment(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// An error about the link never repeats the password it carries.
+func TestCLI_Get_ErrorHidesLinkPassword(t *testing.T) {
+	for _, link := range []string{
+		"https://[::1/aBcDeFgHiJ#p=t0pSecretPw",
+		"ftp://ttl.space/aBcDeFgHiJ#p=t0pSecretPw",
+		"https://ttl.space/short#p=t0pSecretPw",
+	} {
+		err := runGet([]string{link})
+		if err == nil || strings.Contains(err.Error(), "t0pSecretPw") {
+			t.Errorf("runGet(%q): %v", link, err)
+		}
+	}
+}
+
 func TestParseURL_Fragment(t *testing.T) {
 	token, _, err := parseURL("https://ttl.space/aBcDeFgHiJ#section")
 	if err != nil {

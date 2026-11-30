@@ -213,6 +213,7 @@ func TestTokenFromArg(t *testing.T) {
 		"https://ttl.space/v1/files/aBcDeFgHiJ": "aBcDeFgHiJ",
 		"http://localhost:8080/xK9mQ2vLpA":      "xK9mQ2vLpA",
 		"https://ttl.space/aBcDeFgHiJ/":         "aBcDeFgHiJ",
+		"https://ttl.space/aBcDeFgHiJ#p=s3cret": "aBcDeFgHiJ",
 	}
 	for in, want := range good {
 		got, err := tokenFromArg(in)
@@ -224,6 +225,10 @@ func TestTokenFromArg(t *testing.T) {
 		if _, err := tokenFromArg(bad); err == nil {
 			t.Fatalf("tokenFromArg(%q) should fail", bad)
 		}
+	}
+	// A link's password never shows in the error.
+	if _, err := tokenFromArg("https://ttl.space/short#p=t0pSecretPw"); err == nil || strings.Contains(err.Error(), "t0pSecretPw") {
+		t.Fatalf("tokenFromArg with a #p= password: %v", err)
 	}
 }
 

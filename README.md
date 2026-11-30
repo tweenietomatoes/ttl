@@ -54,8 +54,11 @@ Keep your password somewhere safe. We can't see or recover it, and the file can'
 Password: aB3kL9mXq7Rt
 Manage key: k7Qm2vXpL9aR4tB8cD1eF6gH3jK5mN0oP2qS4uV7wYz (ttl status / ttl delete -k)
 SHA-256: 8fa66ff10c5b1474ea1ade90a21ee9bebf6fae1ea62f8ac9bc1e58759d518f70
+Link with password: https://ttlspaceusercontent.com/aBcDeFgHiJ#p=aB3kL9mXq7Rt
 https://ttlspaceusercontent.com/aBcDeFgHiJ
 ```
+
+The last line, the link alone, is the one on stdout. The link with the password in it opens without asking for the password, in a browser or with `ttl get`; anyone who has it can open the file. It is shown only for a password ttl made, never for one you gave.
 
 Download using the full URL:
 
@@ -74,6 +77,15 @@ Or just the 10-character token — same result:
 ```
 $ ttl get aBcDeFgHiJ
 ```
+
+A link with the password in it (after `#p=`, as the website gives it unless the sender took it out) needs no password. Quote it, as some shells treat `#` specially:
+
+```
+$ ttl get 'https://ttlspaceusercontent.com/aBcDeFgHiJ#p=aB3kL9mXq7Rt'
+Password verified
+```
+
+The part after `#` is never sent to the server. Like `-p`, though, a link given on the command line shows up in `ps` and in your shell history; in scripts, prefer the plain link with `--password-stdin` or `--password-file`.
 
 ## 🔥 Burn after reading
 
@@ -305,9 +317,10 @@ Password is resolved in this order (first match wins):
 | 1 | `-p` flag | `ttl send -p t0pSecret file.txt` — visible in `ps` and shell history |
 | 2 | `--password-stdin` | `echo "t0pSecret" \| ttl send --password-stdin file.txt` |
 | 3 | `--password-file` | `ttl send --password-file /run/secrets/pw file.txt` |
-| 4 | `ttl.password` file | Auto-detected from next to binary or `~/.ttl/password` |
-| 5 | Interactive prompt | Prompted securely with hidden input (terminal only) |
-| 6 | Auto-generate | If none of the above, generates a 12-character random password (send only) |
+| 4 | The link's own password | `ttl get 'https://…/aBcDeFgHiJ#p=…'` — the part after `#p=` in a link (get only) |
+| 5 | `ttl.password` file | Auto-detected from next to binary or `~/.ttl/password` |
+| 6 | Interactive prompt | Prompted securely with hidden input (terminal only) |
+| 7 | Auto-generate | If none of the above, generates a 12-character random password (send only) |
 
 Minimum password length is 8 characters. Only one explicit source (`-p`, `--password-stdin`, `--password-file`) can be used at a time. For scripts, prefer `--password-stdin` or `--password-file` over `-p`.
 
@@ -319,7 +332,7 @@ A recipient password (one a sender set for you alone on the web page) opens the 
 
 ```
 $ ttl --json send report.pdf
-{"ok":true,"link":"https://ttlspaceusercontent.com/xK9mQ2vLpA","token":"xK9mQ2vLpA","filename":"report.pdf","size":2097152,"ttl":"7d","expires_in":604800,"expires_at":1760011200,"burn":false,"uploader_only":false,"is_permanent":false,"manage_key":"k7Qm2vXpL9aR4tB8cD1eF6gH3jK5mN0oP2qS4uV7wYz","sha256":"8fa66ff10c5b1474ea1ade90a21ee9bebf6fae1ea62f8ac9bc1e58759d518f70","password":"aB3kL9mXq7Rt"}
+{"ok":true,"link":"https://ttlspaceusercontent.com/xK9mQ2vLpA","token":"xK9mQ2vLpA","filename":"report.pdf","size":2097152,"ttl":"7d","expires_in":604800,"expires_at":1760011200,"burn":false,"uploader_only":false,"is_permanent":false,"manage_key":"k7Qm2vXpL9aR4tB8cD1eF6gH3jK5mN0oP2qS4uV7wYz","sha256":"8fa66ff10c5b1474ea1ade90a21ee9bebf6fae1ea62f8ac9bc1e58759d518f70","daily_bytes_remaining":6440353792,"password":"aB3kL9mXq7Rt","link_with_password":"https://ttlspaceusercontent.com/xK9mQ2vLpA#p=aB3kL9mXq7Rt"}
 
 $ ttl --json get -p aB3kL9mXq7Rt xK9mQ2vLpA
 {"ok":true,"token":"xK9mQ2vLpA","filename":"report.pdf","size":2097152,"saved_to":"/home/user/report.pdf","sha256":"8fa66ff10c5b1474ea1ade90a21ee9bebf6fae1ea62f8ac9bc1e58759d518f70","same_as_sender":true}
@@ -334,6 +347,7 @@ $ ttl --json get -p aB3kL9mXq7Rt nonExistent
 | Behavior | Detail |
 |----------|--------|
 | Password | Auto-generated and included in response if not provided during send |
+| Link with password | `link_with_password`, the link with that generated password after `#p=`: it opens with no password, in a browser or with `ttl get` |
 | Output | Single JSON object on stdout, nothing on stderr |
 | Exit code | `0` on success, `1` on error |
 | Errors | `{"ok":false,"error":"..."}` — always parseable |

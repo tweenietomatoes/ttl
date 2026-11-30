@@ -245,6 +245,16 @@ func runSend(args []string) error {
 	sendManifest(ctx, hc, serverVal, token, manageKey, key, sum)
 	sha := hex.EncodeToString(sum)
 
+	// The link with the password in it, as the site gives it (#p=, a part
+	// of the address browsers never send): the recipient only opens it.
+	// Only for a password made here, already shown or in the JSON, never
+	// for one the user gave; nor for a file only its uploader can download.
+	// A made password is [0-9A-Za-z] alone, which needs no escaping.
+	linkWithPass := ""
+	if generated && !uploaderOnlyVal && link != "" {
+		linkWithPass = link + "#p=" + pass
+	}
+
 	if jsonMode {
 		out := struct {
 			OK                  bool   `json:"ok"`
@@ -262,10 +272,12 @@ func runSend(args []string) error {
 			SHA256              string `json:"sha256"`
 			DailyBytesRemaining *int64 `json:"daily_bytes_remaining,omitempty"`
 			Password            string `json:"password,omitempty"`
+			LinkWithPassword    string `json:"link_with_password,omitempty"`
 		}{
 			OK: true, Link: link, Token: token, Filename: name, Size: info.Size(), TTL: ttlVal,
 			Burn: burnVal, UploaderOnly: uploaderOnlyVal, IsPermanent: isPermanent,
 			ManageKey: manageKey, SHA256: sha, DailyBytesRemaining: res.DailyBytesRemaining,
+			LinkWithPassword: linkWithPass,
 		}
 		if res.ExpiresIn > 0 {
 			out.ExpiresIn = res.ExpiresIn
@@ -306,6 +318,9 @@ func runSend(args []string) error {
 			c(cGray), c(cReset), c(cBold, cWhite), manageKey, c(cReset), c(cGray), c(cReset))
 	}
 	fmt.Fprintf(os.Stderr, "%sSHA-256:%s %s%s%s\n", c(cGray), c(cReset), c(cWhite), sha, c(cReset))
+	if linkWithPass != "" {
+		fmt.Fprintf(os.Stderr, "%sLink with password:%s %s%s%s\n", c(cGray), c(cReset), c(cWhite), linkWithPass, c(cReset))
+	}
 	fmt.Println(link)
 	return nil
 }

@@ -10,35 +10,78 @@ CLI for [ttl.space](https://ttl.space) — Encrypted file transfer. Ephemeral by
 
 ## 📦 Install
 
-🍺 **macOS** (Homebrew)
+🍎 **macOS** (Homebrew)
 
 ```
-brew install tweenietomatoes/ttl/ttl
+brew install --cask tweenietomatoes/ttl/ttl
 ```
 
-🐧 **Linux / macOS** (pre-built binary)
-
-Download the latest archive from [Releases](https://github.com/tweenietomatoes/ttl/releases), then:
+🪟 **Windows** (winget)
 
 ```
-tar xzf ttl_*_linux_amd64.tar.gz
-sudo mv ttl /usr/local/bin/
+winget install tweenietomatoes.ttl
 ```
 
-🪟 **Windows** (Scoop)
+or with Scoop:
 
 ```
 scoop bucket add ttl https://github.com/tweenietomatoes/scoop-ttl
 scoop install ttl
 ```
 
-**Go**
+🐧 **Debian / Ubuntu** (apt, with updates)
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/ttl-archive-keyring.gpg https://pkg.ttl.space/ttl-archive-keyring.gpg
+sudo curl -fsSL -o /etc/apt/sources.list.d/ttl.sources https://pkg.ttl.space/ttl.sources
+sudo apt update && sudo apt install ttl-space
+```
+
+🐧 **Fedora / RHEL / CentOS Stream** (dnf, with updates)
+
+```
+sudo curl -fsSL -o /etc/yum.repos.d/ttl.repo https://pkg.ttl.space/rpm/ttl.repo
+sudo dnf install ttl-space
+```
+
+🐧 **openSUSE** (zypper, with updates)
+
+```
+sudo zypper addrepo https://pkg.ttl.space/rpm/ttl.repo
+sudo zypper refresh && sudo zypper install ttl-space
+```
+
+The package is called `ttl-space`; the command it installs is `ttl`. The repositories and the rpm files are signed with the key at <https://pkg.ttl.space/key.asc> (fingerprint `7B24 DBF1 B0C9 D756 0C25 9C94 871D 6D68 6A62 0A43`).
+
+🐧🍎 **Any Linux, macOS or BSD** (script; checks the SHA-256, and the signature too if cosign is installed)
+
+```
+curl -fsSL https://pkg.ttl.space/install.sh | sh
+```
+
+🐳 **Docker**
+
+```
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/data" -w /data ghcr.io/tweenietomatoes/ttl send secret.pdf
+```
+
+🐹 **Go**
 
 ```
 go install github.com/tweenietomatoes/ttl/cmd/ttl@latest
 ```
 
-Pre-built binaries for all platforms are available on the [Releases](https://github.com/tweenietomatoes/ttl/releases) page.
+**By hand**: archives and `.deb` / `.rpm` / `.apk` files for every platform are on the [Releases](https://github.com/tweenietomatoes/ttl/releases) page. On macOS, a file downloaded in a browser is quarantined; after unpacking it, run `xattr -d com.apple.quarantine ttl` once.
+
+**Verify a download**: every release file has an SBOM (`*.sbom.json`) beside it, a build provenance attestation, and `checksums.txt` is signed with cosign.
+
+```
+gh attestation verify ttl_1.6.5_linux_amd64.tar.gz --repo tweenietomatoes/ttl
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity "https://github.com/tweenietomatoes/ttl/.github/workflows/release.yml@refs/tags/v1.6.5" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+```
 
 ## 🚀 Quick start
 

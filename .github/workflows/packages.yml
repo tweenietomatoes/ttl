@@ -1,0 +1,102 @@
+name: Packages
+
+# Builds the apt and rpm repositories and puts them on GitHub Pages, from the
+# .deb and .rpm files of the latest releases. It runs after every Release run
+# and by hand. It only reads published releases, so nothing here can change
+# one; every run rebuilds the whole site, so the site does not grow.
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "How many of the latest releases to serve"
+        default: "3"
+      package:
+        description: "Package name to serve (only to rehearse with an older release)"
+        default: "ttl-space"
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PKG_NAME: ${{ inputs.package || 'ttl-space' }}
+  KEEP: ${{ inputs.keep || '3' }}
+  BASE_URL: https://pkg.ttl.space
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils createrepo-c rpm gnupg
+
+      - name: Signing key
+        env:
+          PKG_GPG_PRIVATE_KEY: ${{ secrets.PKG_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PKG_GPG_PRIVATE_KEY" ]; then
+            echo "::error::PKG_GPG_PRIVATE_KEY is not set"
+            exit 1
+          fi
+          printf '%s\n' "$PKG_GPG_PRIVATE_KEY" | gpg --batch --import
+          fpr=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          echo "KEY_FPR=$fpr" >> "$GITHUB_ENV"
+
+      - name: Packages of the latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir packages
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit "$KEEP" --json tagName --jq '.[].tagName' > tags.txt
+          while read -r tag; do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "packages/$tag" \
+              --pattern '*.deb' --pattern '*.rpm' || echo "::warning::no packages in $tag"
+          done < tags.txt
+
+      - name: Repositories
+        run: |
+          set -euo pipefail
+          bash scripts/build-repo.sh packages site
+          cp install.sh site/install.sh
+          cat > site/index.html <<HTML
+          <!doctype html>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>ttl packages</title>
+          <h1>ttl packages</h1>
+          <p>apt and rpm repositories of <a href="https://github.com/tweenietomatoes/ttl">ttl</a>,
+          the command-line client of <a href="https://ttl.space">ttl.space</a>.
+          How to use them: <a href="https://github.com/tweenietomatoes/ttl#-install">install</a>.</p>
+          <p>Signing key: <a href="key.asc">key.asc</a>, fingerprint <code>${KEY_FPR}</code>.</p>
+          HTML
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

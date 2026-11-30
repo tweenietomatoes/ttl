@@ -27,8 +27,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: sigstore/cosign-installer@v4.1.3
-      - uses: anchore/sbom-action/download-syft@v0.24.3
+      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: anchore/sbom-action/download-syft@v0.24.4
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -55,6 +55,16 @@ jobs:
         with:
           subject-checksums: dist/checksums.txt
 
+      # For the winget job below. Not allowed to stop the steps after it.
+      - name: Keep the winget manifests
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifests
+          path: dist/winget/manifests
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Container SBOM attach
         run: |
           set -euo pipefail
@@ -71,3 +81,32 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: "0"
           ignore-unfixed: true
+
+  # Opens the pull request on microsoft/winget-pkgs. It runs after the release
+  # is complete and cannot change its result. When it fails (token, fork,
+  # GitHub), fix the cause and re-run this job alone: it can run again for the
+  # same version.
+  winget:
+    name: winget pull request
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: winget-manifests
+          path: winget-manifests
+
+      - name: Open the pull request
+        env:
+          # A classic token with the public_repo scope. Until WINGET_TOKEN is
+          # there, the token of the tap and the bucket is tried.
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN || secrets.REPO_PUBLISH_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          bash scripts/winget-pr.sh "$version" "winget-manifests/t/tweenietomatoes/ttl/${version}"

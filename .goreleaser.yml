@@ -151,7 +151,11 @@ archives:
 
 nfpms:
   - id: ttl
-    package_name: ttl
+    # The package is "ttl-space"; the program it installs is still "ttl".
+    # "ttl" is another project's package in several distributions.
+    package_name: ttl-space
+    conflicts:
+      - ttl
     vendor: tweenietomatoes
     homepage: "https://ttl.space"
     maintainer: "Emre Temelkuran <emre@temelkuran.ist>"
@@ -235,6 +239,14 @@ homebrew_casks:
       token: "{{ .Env.REPO_PUBLISH_TOKEN }}"
     homepage: "https://ttl.space"
     description: "Encrypted file transfer. Ephemeral by design, permanent with Orbit."
+    # The binary is not signed with an Apple Developer ID. Homebrew marks
+    # cask downloads as quarantined, and Gatekeeper would refuse the first run.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ttl"], must_succeed: false
+          end
     commit_msg_template: "update {{ .ProjectName }} to {{ .Tag }}"
     commit_author:
       name: tweenietomatoes
@@ -253,3 +265,29 @@ scoops:
     commit_author:
       name: tweenietomatoes
       email: emre@temelkuran.ist
+
+winget:
+  - name: ttl
+    publisher: tweenietomatoes
+    package_identifier: tweenietomatoes.ttl
+    short_description: "Encrypted file transfer. Ephemeral by design, permanent with Orbit."
+    description: "Command-line client for ttl.space. Files are encrypted on your device before upload; the server stores only ciphertext and deletes it when its time-to-live ends."
+    license: MIT
+    license_url: "https://github.com/tweenietomatoes/ttl/blob/{{ .Tag }}/LICENCE"
+    homepage: "https://ttl.space"
+    publisher_url: "https://github.com/tweenietomatoes"
+    publisher_support_url: "https://github.com/tweenietomatoes/ttl/issues"
+    release_notes_url: "https://github.com/tweenietomatoes/ttl/releases/tag/{{ .Tag }}"
+    tags:
+      - cli
+      - encryption
+      - file-transfer
+      - file-sharing
+    # GoReleaser only writes the manifests (dist/winget/manifests/...). The
+    # "winget" job of the release workflow opens the pull request, so that a
+    # failure there cannot touch the release.
+    skip_upload: "true"
+    # Not pushed to (see skip_upload), but without a name no manifest is written.
+    repository:
+      owner: tweenietomatoes
+      name: winget-pkgs
